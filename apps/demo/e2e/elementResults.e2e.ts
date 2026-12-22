@@ -174,7 +174,7 @@ test('the bookshop cards ignore a plain-text no-match result', async ({ page }) 
       === 'function'
   ), INLINE);
   const ignoresPlainText = await page.locator(INLINE).evaluate((element) => {
-    const render = (element as Element & {
+    const render = (element as unknown as Element & {
       renderToolResults: (turn: {
         answer: string;
         tools: { call: { name: string }; result: string | null }[];
