@@ -267,9 +267,18 @@ The element's `renderToolResults` property draws your own cards for a turn's too
     if (!search?.result || search.result.startsWith('Tool error:')) {
       return null;
     }
+    let books;
+    try {
+      books = JSON.parse(search.result);
+    } catch {
+      return null; // A site may return a plain-text "no matches" result.
+    }
+    if (!Array.isArray(books)) {
+      return null;
+    }
     const list = document.createElement('ul');
     list.className = 'book-cards';
-    for (const book of JSON.parse(search.result)) {
+    for (const book of books) {
       const card = document.createElement('li');
       card.textContent = `${book.title}, ${book.author}`;
       list.append(card);
