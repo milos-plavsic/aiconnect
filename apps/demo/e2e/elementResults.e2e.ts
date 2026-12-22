@@ -167,6 +167,27 @@ test('a search bar draws the node its renderToolResults returns, and a new searc
   await expect(shelves(search)).toHaveCount(1);
 });
 
+test('the bookshop cards ignore a plain-text no-match result', async ({ page }) => {
+  await page.goto('/elements.html');
+  await page.waitForFunction((selector) => (
+    typeof (document.querySelector(selector) as (Element & { renderToolResults?: unknown }) | null)?.renderToolResults
+      === 'function'
+  ), INLINE);
+  const ignoresPlainText = await page.locator(INLINE).evaluate((element) => {
+    const render = (element as Element & {
+      renderToolResults: (turn: {
+        answer: string;
+        tools: { call: { name: string }; result: string | null }[];
+      }) => Node | null;
+    }).renderToolResults;
+    return render({
+      answer: 'No books matched.',
+      tools: [{ call: { name: 'search_books' }, result: 'No set matches' }],
+    }) === null;
+  });
+  expect(ignoresPlainText).toBe(true);
+});
+
 test('the page\'s own styles reach the card', async ({ page }) => {
   const chat = await openChat(page);
   await page.addStyleTag({ content: '.shelf { border-top: 7px solid rgb(1, 2, 3); }' });
