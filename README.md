@@ -301,12 +301,19 @@ The element's `renderToolResults` property draws your own cards for a turn's too
 <script>
   document.querySelector('aiconnect-chat').renderToolResults = (turn) => {
     const search = turn.tools.find(({ call }) => call.name === 'search_books');
-    if (!search?.result || search.result.startsWith('Tool error:')) {
+    if (!search?.result) {
+      return null;
+    }
+    let books;
+    try {
+      books = JSON.parse(search.result);
+    } catch {
+      // A search that failed, or that answers in plain text such as "No book matches", has no cards.
       return null;
     }
     const list = document.createElement('ul');
     list.className = 'book-cards';
-    for (const book of JSON.parse(search.result)) {
+    for (const book of books) {
       const card = document.createElement('li');
       card.textContent = `${book.title}, ${book.author}`;
       list.append(card);
