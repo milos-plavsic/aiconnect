@@ -347,9 +347,11 @@ test('a build_quote result renders authoritative export terms and hands off a pr
   expect(rendered?.text).toContain('Black pepper, 550 g/l');
   expect(rendered?.text).toContain('CIF Rotterdam');
   expect(rendered?.text).toContain('20,000 kg');
+  expect(rendered?.text).toContain('Unit rates (rounded)');
   expect(rendered?.text).toContain('USD 6.55 / kg');
   expect(rendered?.text).toContain('USD 2.97 / lb');
-  expect(rendered?.text).toContain('USD 131015.80');
+  expect(rendered?.text).toContain('Total (before unit-price rounding)');
+  expect(rendered?.text).toContain('USD 131,015.80');
   expect(rendered?.text).toContain('2 × 20 ft');
   expect(rendered?.text).toContain('25 kg PP bag');
   expect(rendered?.text).toContain('14 days');
