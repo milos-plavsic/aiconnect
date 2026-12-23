@@ -198,6 +198,7 @@ async function renderBookCards(
       className: node.className,
       titles: [...node.querySelectorAll('li b')].map((book) => book.textContent ?? ''),
       authors: [...node.querySelectorAll('li span:not(.book-pages)')].map((author) => author.textContent ?? ''),
+      unsafeElements: node.querySelectorAll('img, script, iframe').length,
     };
   }, { answer, result });
 }
@@ -227,6 +228,148 @@ test('the bookshop cards still render a valid array result', async ({ page }) =>
     titles: ['Not a list'],
     authors: ['Nobody'],
   });
+});
+
+test('the bookshop cards ignore nulls, primitives and records without usable fields', async ({ page }) => {
+  const results = JSON.stringify([
+    null,
+    42,
+    {},
+    { title: 'No author' },
+    { title: 'Bad author', author: 7 },
+    { title: '', author: 'Nobody' },
+  ]);
+  expect(await renderBookCards(page, 'No author Bad author', results)).toBeNull();
+});
+
+test('the bookshop cards keep valid records and discard malformed neighbours', async ({ page }) => {
+  const results = JSON.stringify([
+    { title: 'Piranesi', author: 'Susanna Clarke', cover: '#3d6b73' },
+    null,
+    {},
+    42,
+    { title: 'Missing author' },
+    { title: 'Wrong author type', author: false },
+  ]);
+  const rendered = await renderBookCards(page, 'Piranesi Missing author Wrong author type', results);
+  expect(rendered).toEqual({
+    tagName: 'UL',
+    className: 'books',
+    titles: ['Piranesi'],
+    authors: ['Susanna Clarke'],
+    unsafeElements: 0,
+  });
+});
+
+test('book data that looks like HTML stays text inside the card', async ({ page }) => {
+  const title = '<img src=x onerror="document.title = \'ran\'">';
+  const result = JSON.stringify([{ title, author: 'A. N. Author', cover: '#333333' }]);
+  const rendered = await renderBookCards(page, title, result);
+  expect(rendered).toEqual({
+    tagName: 'UL',
+    className: 'books',
+    titles: [title],
+    authors: ['A. N. Author'],
+    unsafeElements: 0,
+  });
+});
+
+async function renderExportQuote(
+  page: Page,
+  answer: string,
+  result: string,
+): Promise<{
+  className: string;
+  text: string;
+  buttonText: string | null;
+  request: { sku: string; quantityKg: number; terms: string } | null;
+} | null> {
+  await page.goto('/elements.html');
+  await page.waitForFunction((selector) => (
+    typeof (document.querySelector(selector) as (Element & { renderToolResults?: unknown }) | null)?.renderToolResults
+      === 'function'
+  ), INLINE);
+  return page.locator(INLINE).evaluate((element, input) => {
+    const render = (element as unknown as Element & {
+      renderToolResults: (turn: {
+        answer: string;
+        tools: { call: { name: string }; result: string }[];
+      }) => Node | null;
+    }).renderToolResults;
+    const node = render({
+      answer: input.answer,
+      tools: [{ call: { name: 'build_quote' }, result: input.result }],
+    });
+    if (!(node instanceof HTMLElement)) {
+      return null;
+    }
+    let request: { sku: string; quantityKg: number; terms: string } | null = null;
+    const receive = (event: Event) => {
+      request = (event as CustomEvent<{ sku: string; quantityKg: number; terms: string }>).detail;
+    };
+    document.addEventListener('aiconnect-proforma-request', receive, { once: true });
+    document.body.append(node);
+    const button = node.querySelector('button');
+    const buttonText = button?.textContent ?? null;
+    button?.click();
+    document.removeEventListener('aiconnect-proforma-request', receive);
+    const snapshot = {
+      className: node.className,
+      text: node.textContent ?? '',
+      buttonText,
+      request,
+    };
+    node.remove();
+    return snapshot;
+  }, { answer, result });
+}
+
+test('a build_quote result renders authoritative export terms and hands off a proforma request', async ({ page }) => {
+  const quote = {
+    sku: 'BPP-LAM-550',
+    product: 'Black pepper, 550 g/l',
+    terms: 'CIF Rotterdam',
+    quantityKg: 20000,
+    usdPerKg: 6.55,
+    usdPerLb: 2.97,
+    totalUsd: 131015.80,
+    containers20ft: 2,
+    packing: '25 kg PP bag',
+    leadTimeDays: 14,
+    validUntil: '2027-01-06',
+  };
+  const result = JSON.stringify({ quote });
+  // The answer deliberately carries no prices: the visible figures must come from the tool result.
+  const rendered = await renderExportQuote(page, 'I have prepared the quote.', result);
+  expect(rendered).not.toBeNull();
+  expect(rendered?.className).toBe('export-quote');
+  expect(rendered?.text).toContain('Black pepper, 550 g/l');
+  expect(rendered?.text).toContain('CIF Rotterdam');
+  expect(rendered?.text).toContain('20,000 kg');
+  expect(rendered?.text).toContain('USD 6.55 / kg');
+  expect(rendered?.text).toContain('USD 2.97 / lb');
+  expect(rendered?.text).toContain('USD 131015.80');
+  expect(rendered?.text).toContain('2 × 20 ft');
+  expect(rendered?.text).toContain('25 kg PP bag');
+  expect(rendered?.text).toContain('14 days');
+  expect(rendered?.text).toContain('2027-01-06');
+  expect(rendered?.buttonText).toBe('Request a proforma');
+  expect(rendered?.request).toEqual({
+    sku: 'BPP-LAM-550',
+    quantityKg: 20000,
+    terms: 'CIF Rotterdam',
+  });
+});
+
+test('the export quote card ignores an incomplete or non-object result', async ({ page }) => {
+  for (const result of [
+    'No quote available',
+    'null',
+    JSON.stringify({ quote: [] }),
+    JSON.stringify({ quote: { sku: 'BPP-LAM-550' } }),
+  ]) {
+    expect(await renderExportQuote(page, 'No quote is ready.', result)).toBeNull();
+  }
 });
 
 test('the page\'s own styles reach the card', async ({ page }) => {
