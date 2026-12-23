@@ -16,6 +16,20 @@ interface PlayedWindow extends Window {
 const PIECES = ['Piranesi ', 'is calm, ', 'and so is Gilead.'];
 const ANSWER = PIECES.join('');
 
+const VALID_EXPORT_QUOTE = {
+  sku: 'BPP-LAM-550',
+  product: 'Black pepper, 550 g/l',
+  terms: 'CIF Rotterdam',
+  quantityKg: 20000,
+  usdPerKg: 6.55,
+  usdPerLb: 2.97,
+  totalUsd: 131015.80,
+  containers20ft: 2,
+  packing: '25 kg PP bag',
+  leadTimeDays: 14,
+  validUntil: '2027-01-06',
+};
+
 async function playWallet(page: Page) {
   await page.addInitScript((pieces) => {
     const waiting: (() => void)[] = [];
@@ -284,6 +298,7 @@ async function renderExportQuote(
   text: string;
   buttonText: string | null;
   request: { sku: string; quantityKg: number; terms: string } | null;
+  receivedByChat: boolean;
 } | null> {
   await page.goto('/elements.html');
   await page.waitForFunction((selector) => (
@@ -305,20 +320,26 @@ async function renderExportQuote(
       return null;
     }
     let request: { sku: string; quantityKg: number; terms: string } | null = null;
+    let receivedByChat = false;
     const receive = (event: Event) => {
+      receivedByChat = event.currentTarget === element;
       request = (event as CustomEvent<{ sku: string; quantityKg: number; terms: string }>).detail;
     };
-    document.addEventListener('aiconnect-proforma-request', receive, { once: true });
-    document.body.append(node);
+
+    // Match the Web Components renderer: the returned card is a light-DOM child of its chat host.
+    // Listen on that actual <aiconnect-chat>, not on document, so bubbling to the host is verified.
+    element.addEventListener('aiconnect-proforma-request', receive, { once: true });
+    element.append(node);
     const button = node.querySelector('button');
     const buttonText = button?.textContent ?? null;
     button?.click();
-    document.removeEventListener('aiconnect-proforma-request', receive);
+    element.removeEventListener('aiconnect-proforma-request', receive);
     const snapshot = {
       className: node.className,
       text: node.textContent ?? '',
       buttonText,
       request,
+      receivedByChat,
     };
     node.remove();
     return snapshot;
@@ -326,19 +347,7 @@ async function renderExportQuote(
 }
 
 test('a build_quote result renders authoritative export terms and hands off a proforma request', async ({ page }) => {
-  const quote = {
-    sku: 'BPP-LAM-550',
-    product: 'Black pepper, 550 g/l',
-    terms: 'CIF Rotterdam',
-    quantityKg: 20000,
-    usdPerKg: 6.55,
-    usdPerLb: 2.97,
-    totalUsd: 131015.80,
-    containers20ft: 2,
-    packing: '25 kg PP bag',
-    leadTimeDays: 14,
-    validUntil: '2027-01-06',
-  };
+  const quote = { ...VALID_EXPORT_QUOTE };
   const result = JSON.stringify({ quote });
   // The answer deliberately carries no prices: the visible figures must come from the tool result.
   const rendered = await renderExportQuote(page, 'I have prepared the quote.', result);
@@ -362,6 +371,7 @@ test('a build_quote result renders authoritative export terms and hands off a pr
     quantityKg: 20000,
     terms: 'CIF Rotterdam',
   });
+  expect(rendered?.receivedByChat).toBe(true);
 });
 
 test('the export quote card ignores an incomplete or non-object result', async ({ page }) => {
@@ -373,6 +383,28 @@ test('the export quote card ignores an incomplete or non-object result', async (
   ]) {
     expect(await renderExportQuote(page, 'No quote is ready.', result)).toBeNull();
   }
+});
+
+test('the export quote card rejects invalid validity dates', async ({ page }) => {
+  for (const validUntil of ['not-a-date', '2027-02-30', '2027-13-01']) {
+    const quote = { ...VALID_EXPORT_QUOTE, validUntil };
+    expect(await renderExportQuote(page, 'No quote is ready.', JSON.stringify({ quote }))).toBeNull();
+  }
+});
+
+test('the export quote card rejects zero and negative numerical values', async ({ page }) => {
+  const fields = ['quantityKg', 'usdPerKg', 'usdPerLb', 'totalUsd', 'containers20ft', 'leadTimeDays'];
+  for (const field of fields) {
+    for (const value of [0, -1]) {
+      const quote = { ...VALID_EXPORT_QUOTE, [field]: value };
+      expect(await renderExportQuote(page, 'No quote is ready.', JSON.stringify({ quote }))).toBeNull();
+    }
+  }
+});
+
+test('the export quote card rejects fractional container counts', async ({ page }) => {
+  const quote = { ...VALID_EXPORT_QUOTE, containers20ft: 1.5 };
+  expect(await renderExportQuote(page, 'No quote is ready.', JSON.stringify({ quote }))).toBeNull();
 });
 
 test('the page\'s own styles reach the card', async ({ page }) => {
