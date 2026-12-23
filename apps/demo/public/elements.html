@@ -154,7 +154,15 @@
       const bookCards = (turn) => {
         const found = turn.tools
           .filter(({ call, result }) => call.name === 'search_books' && result && !result.startsWith('Tool error:'))
-          .flatMap(({ result }) => JSON.parse(result));
+          .flatMap(({ result }) => {
+            try {
+              const books = JSON.parse(result);
+              return Array.isArray(books) ? books : [];
+            } catch {
+              // An MCP server may return a plain-text no-match message instead of JSON.
+              return [];
+            }
+          });
         const books = new Map(found.filter(({ title }) => turn.answer.includes(title)).map((book) => [book.title, book]));
         if (books.size === 0) {
           return null;
