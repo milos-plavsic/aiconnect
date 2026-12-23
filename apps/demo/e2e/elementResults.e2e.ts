@@ -167,26 +167,66 @@ test('a search bar draws the node its renderToolResults returns, and a new searc
   await expect(shelves(search)).toHaveCount(1);
 });
 
-test('the bookshop cards ignore plain-text and non-list search results', async ({ page }) => {
+// Calls the demo page's actual callback with a controlled search result.
+// This exercises the same parser used by the visible Web Components example.
+async function renderBookCards(
+  page: Page,
+  answer: string,
+  result: string | null,
+): Promise<{ tagName: string; className: string; titles: string[]; authors: string[] } | null> {
   await page.goto('/elements.html');
   await page.waitForFunction((selector) => (
     typeof (document.querySelector(selector) as (Element & { renderToolResults?: unknown }) | null)?.renderToolResults
       === 'function'
   ), INLINE);
-  const ignoresNonListResults = await page.locator(INLINE).evaluate((element) => {
+  return page.locator(INLINE).evaluate((element, input) => {
     const render = (element as unknown as Element & {
       renderToolResults: (turn: {
         answer: string;
         tools: { call: { name: string }; result: string | null }[];
       }) => Node | null;
     }).renderToolResults;
-    const noCards = (result: string) => render({
-      answer: 'No books matched.',
-      tools: [{ call: { name: 'search_books' }, result }],
-    }) === null;
-    return noCards('No set matches') && noCards('{"title":"Not a list","author":"Nobody"}');
+    const node = render({
+      answer: input.answer,
+      tools: [{ call: { name: 'search_books' }, result: input.result }],
+    });
+    if (!(node instanceof HTMLElement)) {
+      return null;
+    }
+    return {
+      tagName: node.tagName,
+      className: node.className,
+      titles: [...node.querySelectorAll('li b')].map((book) => book.textContent ?? ''),
+      authors: [...node.querySelectorAll('li span:not(.book-pages)')].map((author) => author.textContent ?? ''),
+    };
+  }, { answer, result });
+}
+
+test('the bookshop cards ignore a plain-text no-match result', async ({ page }) => {
+  expect(await renderBookCards(page, 'No books matched.', 'No set matches')).toBeNull();
+});
+
+test('the bookshop cards ignore an object result even when its title appears in the answer', async ({ page }) => {
+  const object = JSON.stringify({ title: 'Not a list', author: 'Nobody', cover: '#333333' });
+  expect(await renderBookCards(page, 'Not a list', object)).toBeNull();
+});
+
+test('the bookshop cards ignore JSON null', async ({ page }) => {
+  expect(await renderBookCards(page, 'No books matched.', 'null')).toBeNull();
+});
+
+test('the bookshop cards return nothing for an empty array', async ({ page }) => {
+  expect(await renderBookCards(page, 'No books matched.', '[]')).toBeNull();
+});
+
+test('the bookshop cards still render a valid array result', async ({ page }) => {
+  const books = JSON.stringify([{ title: 'Not a list', author: 'Nobody', cover: '#333333' }]);
+  expect(await renderBookCards(page, 'Not a list', books)).toEqual({
+    tagName: 'UL',
+    className: 'books',
+    titles: ['Not a list'],
+    authors: ['Nobody'],
   });
-  expect(ignoresNonListResults).toBe(true);
 });
 
 test('the page\'s own styles reach the card', async ({ page }) => {

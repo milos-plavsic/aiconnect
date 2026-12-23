@@ -311,7 +311,7 @@ The element's `renderToolResults` property draws your own cards for a turn's too
       // A search that failed, or that answers in plain text such as "No book matches", has no cards.
       return null;
     }
-    if (!Array.isArray(books)) {
+    if (!Array.isArray(books) || books.length === 0) {
       return null;
     }
     const list = document.createElement('ul');
