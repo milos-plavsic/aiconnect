@@ -243,10 +243,14 @@
         const terms = document.createElement('p');
         terms.textContent = `${quote.sku} · ${quote.terms}`;
         const details = document.createElement('dl');
+        const money = (value) => value.toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
         const rows = [
           ['Quantity', `${quote.quantityKg.toLocaleString('en-US')} kg`],
-          ['Price', `USD ${quote.usdPerKg.toFixed(2)} / kg · USD ${quote.usdPerLb.toFixed(2)} / lb`],
-          ['Total', `USD ${quote.totalUsd.toFixed(2)}`],
+          ['Unit rates (rounded)', `USD ${quote.usdPerKg.toFixed(2)} / kg · USD ${quote.usdPerLb.toFixed(2)} / lb`],
+          ['Total (before unit-price rounding)', `USD ${money(quote.totalUsd)}`],
           ['Containers', `${quote.containers20ft} × 20 ft`],
           ['Packing', quote.packing],
           ['Lead time', `${quote.leadTimeDays} days`],
