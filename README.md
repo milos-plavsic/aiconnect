@@ -341,7 +341,7 @@ The element's `renderToolResults` property draws your own cards for a turn's too
 
 The node becomes a child of the element, so your page's own styles reach it. Fill it with `textContent`, since a tool's result may hold text a visitor wrote. The element calls the function again at each piece of the answer. The card in place stays, with the focus and what the visitor typed in it, while the function draws the same markup from the same results. A function that throws draws nothing and leaves the error in the console.
 
-The same callback can render a business result. In the B2B export example behind [accepted issue #597](https://github.com/tensorpass/aiconnect/issues/597), `build_quote` returns a `{ quote }` object with the product, terms, quantity, unit prices, total, containers, packing, lead time and validity date. The values below are from that demo's explicitly fictional catalogue; the card reads them from the tool result, not from the model's prose.
+The same callback can render a business result. In the B2B export example behind [accepted issue #597](https://github.com/tensorpass/aiconnect/issues/597), `build_quote` returns a `{ quote }` object with the product, terms, quantity, unit prices, total, containers, packing, lead time and validity date. The linked demo uses fictional catalogue and freight values; this callback reads each displayed figure directly from the tool result, not the model's prose.
 
 ```html
 <script>
