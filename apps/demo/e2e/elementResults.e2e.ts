@@ -173,7 +173,7 @@ async function renderBookCards(
   page: Page,
   answer: string,
   result: string | null,
-): Promise<{ tagName: string; className: string; titles: string[]; authors: string[] } | null> {
+): Promise<{ tagName: string; className: string; titles: string[]; authors: string[]; unsafeElements: number } | null> {
   await page.goto('/elements.html');
   await page.waitForFunction((selector) => (
     typeof (document.querySelector(selector) as (Element & { renderToolResults?: unknown }) | null)?.renderToolResults
@@ -227,6 +227,7 @@ test('the bookshop cards still render a valid array result', async ({ page }) =>
     className: 'books',
     titles: ['Not a list'],
     authors: ['Nobody'],
+    unsafeElements: 0,
   });
 });
 
